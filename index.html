@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Master Property Layout Map</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f3f4f6;
+        }
+        #map {
+            width: 100vw;
+            height: 100vh;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+        /* Fixed Control Panel */
+        #control-panel {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            border: 1px solid #ccc;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            width: 250px;
+        }
+        #control-panel h3 {
+            margin: 0 0 5px 0;
+            font-size: 15px;
+            color: #2c3e50;
+        }
+        .instructions {
+            font-size: 12px;
+            color: #555;
+            background: #f0f7ff;
+            padding: 8px;
+            border-radius: 4px;
+            border-left: 3px solid #2563eb;
+            margin-bottom: 5px;
+        }
+        input, button {
+            padding: 8px;
+            border-radius: 4px;
+            border: 1px solid #bbb;
+            font-size: 14px;
+        }
+        .btn-add {
+            background-color: #2563eb;
+            color: white;
+            border: none;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .btn-add:hover { background-color: #1d4ed8; }
+        
+        .btn-save {
+            background-color: #059669;
+            color: white;
+            border: none;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 5px;
+        }
+        .btn-save:hover { background-color: #057a55; }
+
+        .btn-clear {
+            background-color: #dc2626;
+            color: white;
+            border: none;
+            font-size: 11px;
+            cursor: pointer;
+            padding: 4px;
+        }
+
+        /* Custom text style inside the rectangles */
+        .building-number {
+            background: rgba(255, 255, 255, 0.95);
+            border: 2px solid #2563eb;
+            color: #1e3a8a;
+            font-weight: bold;
+            font-size: 11px;
+            text-align: center;
+            border-radius: 4px;
+            padding: 1px 4px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="control-panel">
+        <h3>Blueprint Control Center</h3>
+        <div class="instructions" id="status-text">
+            Need to add more? Type a label below, then click "Position Box".
+        </div>
+
+        <input type="text" id="labelInput" placeholder="e.g., Walkway, Next Building" />
+        <button class="btn-add" id="actionBtn" onclick="startDrawingMode()">Position Box</button>
+        
+        <hr style="width:100%; border:0; border-top:1px solid #eee; margin: 5px 0;">
+        <button class="btn-save" onclick="saveLayout()">💾 Save New Additions</button>
+        <button class="btn-clear" onclick="clearLayout()">Reset Custom Additions</button>
+    </div>
+
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Set view to focus over the central neighborhood coordinates
+        const map = L.map('map').setView([42.0645, -80.0875], 17);
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '© OpenStreetMap contributors © CARTO'
+        }).addTo(map);
+
+        // --- 1. HARDCODED PERMANENT BUILDINGS ---
+        const permanentLayout = [
+            { label: "1702", c1: [42.06534789579257, -80.0891411304474], c2: [42.06505, -80.08899] },
+            { label: "5946", c1: [42.06663022947467, -80.08988678455354], c2: [42.06635, -80.08965] },
+            { label: "5956", c1: [42.066259868680014, -80.0898063182831], c2: [42.06600, -80.08955] },
+            { label: "5966", c1: [42.06592932980211, -80.08966684341432], c2: [42.06565, -80.08940] },
+            { label: "5957", c1: [42.06638332251832, -80.08920550346376], c2: [42.06610, -80.08895] },
+            { label: "5967", c1: [42.0660288898862, -80.08909285068513],  c2: [42.06575, -80.08885] },
+            { label: "1683", c1: [42.06549126357721, -80.08856177330019],  c2: [42.06520, -80.08830] },
+            { label: "1655", c1: [42.06537975532823, -80.08726358413698],  c2: [42.06510, -80.08700] },
+            { label: "1653", c1: [42.06470273675519, -80.08685588836671],  c2: [42.06440, -80.08660] },
+            { label: "1673", c1: [42.06477840389525, -80.08748888969423],  c2: [42.06450, -80.08720] },
+            { label: "1660", c1: [42.0641372215898, -80.0872850418091],    c2: [42.06385, -80.08700] },
+            { label: "1693", c1: [42.064738579095916, -80.08833646774293], c2: [42.06445, -80.08810] },
+            { label: "1694", c1: [42.06414518662712, -80.08857250213624],  c2: [42.06385, -80.08830] },
+            { label: "1696", c1: [42.06374295099442, -80.08842229843141],  c2: [42.06345, -80.08815] },
+            { label: "1809", c1: [42.06324911366348, -80.08803606033327],  c2: [42.06295, -80.08780] },
+            { label: "1811", c1: [42.06274730727985, -80.08786439895631],  c2: [42.06245, -80.08760] },
+            { label: "1810", c1: [42.062655707273855, -80.08722603321077], c2: [42.06235, -80.08700] },
+            { label: "1812", c1: [42.06300219355764, -80.08723676204681],  c2: [42.06270, -80.08700] },
+            { label: "1750", c1: [42.06351196304355, -80.08720457553865],  c2: [42.06320, -80.08695] },
+            { label: "1695", c1: [42.06410934395139, -80.08791267871858],  c2: [42.06380, -80.08765] },
+            { label: "1801", c1: [42.063806671660544, -80.08644819259645], c2: [42.06350, -80.08620] },
+            { label: "1805", c1: [42.063328765105716, -80.0861155986786],  c2: [42.06305, -80.08585] },
+            { label: "1604", c1: [42.063850479581426, -80.085466504097],   c2: [42.06355, -80.08520] },
+            { label: "1606", c1: [42.06358364904928, -80.08523583412172],  c2: [42.06330, -80.08495] },
+            { label: "1503", c1: [42.065100983848964, -80.08596003055574], c2: [42.06480, -80.08570] }
+        ];
+
+        // Core design styles
+        const boxStyle = { color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.25, weight: 2 };
+        
+        let customZones = [];
+        let drawingMode = false;
+        let pendingLabel = "";
+        let clickPoints = [];
+
+        // Automatically render the permanent list on startup
+        permanentLayout.forEach(item => {
+            createBoxOnMap(item.c1, item.c2, item.label, true);
+        });
+
+        // --- ENGINE FUNCTIONS ---
+        function createBoxOnMap(coord1, coord2, labelText, isPermanent = false) {
+            const bounds = [coord1, coord2];
+            const rect = L.rectangle(bounds, boxStyle).addTo(map);
+            const center = rect.getBounds().getCenter();
+            
+            const labelMarker = L.marker(center, {
+                icon: L.divIcon({
+                    className: 'building-number',
+                    html: labelText,
+                    iconSize: [null, null]
+                })
+            }).addTo(map);
+
+            if (!isPermanent) {
+                customZones.push({
+                    label: labelText,
+                    c1: coord1,
+                    c2: coord2,
+                    rectObject: rect,
+                    markerObject: labelMarker
+                });
+            }
+        }
+
+        // --- DRAWING HANDLERS FOR NEW BUILDINGS ---
+        function startDrawingMode() {
+            const labelText = document.getElementById('labelInput').value.trim();
+            if (!labelText) {
+                alert("Please type a label first!");
+                return;
+            }
+            pendingLabel = labelText;
+            drawingMode = true;
+            clickPoints = [];
+            
+            document.getElementById('status-text').innerHTML = "<b>Click on the map</b> to set the FIRST corner.";
+        }
+
+        map.on('click', function(e) {
+            if (!drawingMode) return;
+            clickPoints.push([e.latlng.lat, e.latlng.lng]);
+
+            if (clickPoints.length === 1) {
+                document.getElementById('status-text').innerHTML = "Click the <b>opposite corner</b> to finish the box.";
+            } else if (clickPoints.length === 2) {
+                createBoxOnMap(clickPoints[0], clickPoints[1], pendingLabel, false);
+                drawingMode = false;
+                document.getElementById('labelInput').value = "";
+                document.getElementById('status-text').innerHTML = "Box added! Add another or save your progress.";
+            }
+        });
+
+        // --- STORAGE ENGINE ---
+        function saveLayout() {
+            const dataToSave = customZones.map(zone => ({ label: zone.label, c1: zone.c1, c2: zone.c2 }));
+            localStorage.setItem('map_additions_layout', JSON.stringify(dataToSave));
+            alert("Saved additions to browser memory!");
+        }
+
+        function loadAdditions() {
+            const savedData = localStorage.getItem('map_additions_layout');
+            if (savedData) {
+                JSON.parse(savedData).forEach(item => {
+                    createBoxOnMap(item.c1, item.c2, item.label, false);
+                });
+            }
+        }
+
+        function clearLayout() {
+            if(confirm("Delete only your newly added boxes? (Permanent 25 will stay)")) {
+                customZones.forEach(zone => {
+                    map.removeLayer(zone.rectObject);
+                    map.removeLayer(zone.markerObject);
+                });
+                customZones = [];
+                localStorage.removeItem('map_additions_layout');
+            }
+        }
+
+        window.onload = loadAdditions;
+    </script>
+</body>
+</html>
